@@ -45,6 +45,13 @@ export async function GET(request: Request) {
   const agentId = process.env.ELEVENLABS_AGENT_ID;
 
   if (!apiKey || !agentId) {
+    if (agentId) {
+      return NextResponse.json({
+        fallbackAgentId: agentId,
+        warning: "Missing ELEVENLABS_API_KEY; using public agent fallback"
+      });
+    }
+
     return NextResponse.json(
       { error: "Missing ELEVENLABS_API_KEY or ELEVENLABS_AGENT_ID" },
       { status: 500 }
@@ -68,8 +75,11 @@ export async function GET(request: Request) {
       detail: detail.slice(0, 500)
     });
     return NextResponse.json(
-      { error: "Failed to create ElevenLabs signed URL" },
-      { status: response.status }
+      {
+        fallbackAgentId: agentId,
+        warning: "Failed to create signed URL; using public agent fallback"
+      },
+      { status: 200 }
     );
   }
 

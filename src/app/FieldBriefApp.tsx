@@ -163,8 +163,13 @@ function FieldBriefDashboard() {
     setVoiceStatus("Requesting ElevenLabs signed URL");
     try {
       const response = await fetch("/api/elevenlabs/signed-url", { cache: "no-store" });
-      const data = (await response.json()) as { signedUrl?: string; error?: string };
-      if (!response.ok || !data.signedUrl) {
+      const data = (await response.json()) as {
+        signedUrl?: string;
+        fallbackAgentId?: string;
+        error?: string;
+        warning?: string;
+      };
+      if (!response.ok) {
         throw new Error(data.error ?? "Signed URL unavailable");
       }
       setSelectedScenarioId("");
@@ -173,8 +178,15 @@ function FieldBriefDashboard() {
       setAgentPending(false);
       setIntakeText("Voice session started. Speak the corridor issue to the agent.");
       setCopyStatus("Voice intake active");
-      await startSession({ signedUrl: data.signedUrl });
-      setVoiceStatus("Voice session active");
+      if (data.signedUrl) {
+        await startSession({ signedUrl: data.signedUrl });
+        setVoiceStatus("Voice session active");
+      } else if (data.fallbackAgentId) {
+        await startSession({ agentId: data.fallbackAgentId });
+        setVoiceStatus(data.warning ?? "Voice session active via public agent");
+      } else {
+        throw new Error("No ElevenLabs signed URL or public agent ID returned");
+      }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Voice session failed";
       setVoiceStatus(errorMessage);
