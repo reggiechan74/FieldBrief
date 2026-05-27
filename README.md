@@ -1,6 +1,6 @@
 # FieldBrief Voice
 
-FieldBrief Voice is a hackathon prototype for Ontario hydro and rail corridor triage. It uses ElevenLabs Conversational AI for voice intake, a 15-scenario fallback library for reliable demos, and freeform text analysis for first-pass operational briefs.
+FieldBrief Voice is a hackathon prototype for Ontario hydro and rail corridor triage. It uses an ElevenLabs Conversational AI agent as the primary LLM-driven classifier and brief generator, with a 15-scenario fallback library and freeform offline fallback for reliable demos if the agent is unavailable.
 
 The app is an operational intake aid. It does not provide legal advice, determine liability, decide compensation, approve engineering work, or replace corridor safety review.
 
@@ -45,6 +45,20 @@ NEXT_PUBLIC_DEMO_MODE=true
 ```
 
 `ELEVENLABS_API_KEY` must stay server-side. The browser should only receive a short-lived signed conversation URL from the app route, not the raw API key.
+
+## Agent-Driven Classification
+
+The intended classification path is:
+
+```text
+Voice or text issue
+→ ElevenLabs Conversational AI agent
+→ agent asks up to three clarifying questions
+→ agent returns markdown beginning with "## FieldBrief"
+→ app displays and copies the agent-generated brief
+```
+
+The deterministic TypeScript classifier is only an offline fallback for demos without a connected agent. It should not be presented as the primary intelligence layer.
 
 ## Scope Boundary
 
@@ -142,7 +156,7 @@ A farmer called saying Hydro crews entered the transmission corridor yesterday, 
 There is no immediate electrical safety issue, but the farmer may block access next week. The corridor appears to be an easement. We have photos from the farmer and a crew work order, but no confirmed notice record yet.
 ```
 
-5. Show the generated FieldBrief: classification, priority, known facts, missing facts, risks, routing, next actions, draft stakeholder response, uncertainty flags, and scope boundary.
+5. Show the agent-generated FieldBrief: classification, priority, known facts, missing facts, risks, routing, next actions, draft stakeholder response, uncertainty flags, and scope boundary.
 6. Copy the markdown brief for the issue file.
 7. Stop the voice session.
 8. Demonstrate resilience by selecting a fallback scenario from the 15-scenario library.
@@ -168,7 +182,7 @@ Run a production build before deployment:
 npm run build
 ```
 
-The domain tests cover the 15-scenario fallback library, freeform classification, and markdown brief formatting.
+The domain tests cover the 15-scenario fallback library, offline freeform classification, and markdown brief formatting.
 
 ## Vercel Deployment
 

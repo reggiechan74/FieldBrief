@@ -55,7 +55,9 @@ export function getScenario(id: string): Scenario | undefined {
 export function generateBriefFromText(input: string): FieldBrief {
   const text = input.toLowerCase();
   const isRail = /\b(rail|track|metrolinx|go corridor|cn|cpkc|work window|flagging)\b/.test(text);
-  const isHydro = /\b(hydro|transmission|distribution|line|energized|easement|corridor)\b/.test(text);
+  const hasHydroSpecificTerms = /\b(hydro|transmission|distribution|energized|easement)\b/.test(text);
+  const hasHydroGenericTerms = /\b(line|corridor)\b/.test(text) && !isRail;
+  const isHydro = hasHydroSpecificTerms || hasHydroGenericTerms;
   const isTransmission = /\b(transmission|high-voltage|energized lines)\b/.test(text);
   const isDistribution = /\b(distribution|pole|service line)\b/.test(text);
 

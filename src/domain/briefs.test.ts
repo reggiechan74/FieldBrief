@@ -64,6 +64,16 @@ describe("freeform fallback classifier", () => {
     expect(brief.issueClasses).toContain("trespass");
   });
 
+  it("classifies a Metrolinx rail corridor excavation as rail instead of unknown", () => {
+    const brief = generateBriefFromText(
+      "A municipal contractor needs to excavate beside a Metrolinx rail corridor next week to repair a storm sewer. Their staging area may cross the fence line and they want approval today."
+    );
+
+    expect(brief.corridorType).toBe("shared_rail_transit");
+    expect(brief.issueClasses).toContain("third_party_works");
+    expect(brief.issueClasses).toContain("drainage_issue");
+  });
+
   it("handles unknown corridor reports without inventing rights basis", () => {
     const brief = generateBriefFromText(
       "A property owner says a contractor used their driveway and damaged landscaping, but nobody knows which agreement applies."

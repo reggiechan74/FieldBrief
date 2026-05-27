@@ -2,9 +2,7 @@
 
 import {
   ConversationProvider,
-  useConversationControls,
-  useConversationMode,
-  useConversationStatus
+  useConversation
 } from "@elevenlabs/react";
 import {
   AlertTriangle,
@@ -36,9 +34,6 @@ export function FieldBriefApp() {
 }
 
 function FieldBriefDashboard() {
-  const { startSession, endSession } = useConversationControls();
-  const { status, message } = useConversationStatus();
-  const { mode, isSpeaking, isListening } = useConversationMode();
   const [selectedScenarioId, setSelectedScenarioId] = useState(scenarios[0]?.id ?? "");
   const [freeformText, setFreeformText] = useState("");
   const [brief, setBrief] = useState<FieldBrief>(() => generateBriefFromScenario(scenarios[0].id));
@@ -46,9 +41,53 @@ function FieldBriefDashboard() {
   const [copyStatus, setCopyStatus] = useState("Ready");
   const [query, setQuery] = useState("");
   const [voiceStatus, setVoiceStatus] = useState("Ready to connect");
+  const [agentBriefMarkdown, setAgentBriefMarkdown] = useState<string | null>(null);
+  const [agentPending, setAgentPending] = useState(false);
+  const {
+    startSession,
+    endSession,
+    sendUserMessage,
+    status,
+    message,
+    mode,
+    isSpeaking,
+    isListening
+  } = useConversation({
+    onConnect: () => {
+      setVoiceStatus("Voice session connected");
+    },
+    onDisconnect: () => {
+      setVoiceStatus("Voice session disconnected");
+      setAgentPending(false);
+    },
+    onError: (errorMessage) => {
+      setVoiceStatus(errorMessage);
+      setAgentPending(false);
+    },
+    onMessage: (payload) => {
+      const speaker = payload.role === "agent" ? "Agent" : "User";
+      const line = `${speaker}: ${payload.message}`;
 
-  const markdown = useMemo(() => toMarkdown(brief), [brief]);
+      setIntakeText((current) =>
+        current.startsWith("Voice session started") || current.startsWith("Sent to ElevenLabs agent")
+          ? line
+          : `${current}\n${line}`
+      );
+
+      if (payload.role === "agent" && /fieldbrief|issue classification|priority/i.test(payload.message)) {
+        setAgentBriefMarkdown(payload.message);
+        setAgentPending(false);
+        setCopyStatus("Agent FieldBrief received");
+      }
+    }
+  });
+
+  const fallbackMarkdown = useMemo(() => toMarkdown(brief), [brief]);
+  const markdown = agentPending && !agentBriefMarkdown
+    ? "## Awaiting ElevenLabs Agent\n\nThe issue has been sent to the FieldBrief Voice agent. The final classification and action brief will appear here when the agent responds.\n\nOffline fallback remains available if the agent is unavailable."
+    : agentBriefMarkdown ?? fallbackMarkdown;
   const summary = useMemo(() => summarizeBrief(brief), [brief]);
+  const canUseAgent = status === "connected";
 
   const visibleScenarios = scenarios.filter((scenario) => {
     const haystack = `${scenario.title} ${scenario.group} ${scenario.input}`.toLowerCase();
@@ -62,7 +101,14 @@ function FieldBriefDashboard() {
     setIntakeText(scenario.input);
     setFreeformText("");
     setBrief(generateBriefFromScenario(id));
-    setCopyStatus("Scenario brief generated");
+    setAgentBriefMarkdown(null);
+
+    if (canUseAgent) {
+      sendIssueToAgent(scenario.input, "Scenario sent to ElevenLabs agent");
+    } else {
+      setAgentPending(false);
+      setCopyStatus("Offline fallback brief generated. Start voice intake to use the LLM agent.");
+    }
   }
 
   function analyzeFreeform() {
@@ -74,7 +120,14 @@ function FieldBriefDashboard() {
     setSelectedScenarioId("");
     setIntakeText(input);
     setBrief(generateBriefFromText(input));
-    setCopyStatus("Freeform brief generated");
+    setAgentBriefMarkdown(null);
+
+    if (canUseAgent) {
+      sendIssueToAgent(input, "Freeform issue sent to ElevenLabs agent");
+    } else {
+      setAgentPending(false);
+      setCopyStatus("Offline fallback brief generated. Start voice intake to use the LLM agent.");
+    }
   }
 
   async function copyBrief() {
@@ -92,7 +145,18 @@ function FieldBriefDashboard() {
     setQuery("");
     setIntakeText(scenarios[0].input);
     setBrief(generateBriefFromScenario(scenarios[0].id));
+    setAgentBriefMarkdown(null);
+    setAgentPending(false);
     setCopyStatus("Ready");
+  }
+
+  function sendIssueToAgent(input: string, statusText: string) {
+    setAgentPending(true);
+    setCopyStatus(statusText);
+    setIntakeText(`Sent to ElevenLabs agent:\n${input}`);
+    sendUserMessage(
+      `Prepare a FieldBrief for this Ontario corridor intake. Ask no more than three clarifying questions if needed, then return the final answer as markdown beginning with "## FieldBrief". Intake: ${input}`
+    );
   }
 
   async function startVoiceSession() {
@@ -103,11 +167,18 @@ function FieldBriefDashboard() {
       if (!response.ok || !data.signedUrl) {
         throw new Error(data.error ?? "Signed URL unavailable");
       }
+      setSelectedScenarioId("");
+      setFreeformText("");
+      setAgentBriefMarkdown(null);
+      setAgentPending(false);
+      setIntakeText("Voice session started. Speak the corridor issue to the agent.");
+      setCopyStatus("Voice intake active");
       await startSession({ signedUrl: data.signedUrl });
       setVoiceStatus("Voice session active");
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Voice session failed";
       setVoiceStatus(errorMessage);
+      setAgentPending(false);
     }
   }
 
@@ -229,6 +300,7 @@ function FieldBriefDashboard() {
 
         <div className="status-row">
           <span>Priority: {brief.priority}</span>
+          <span>{agentBriefMarkdown ? "Source: ElevenLabs agent" : "Source: offline fallback"}</span>
           <span>{copyStatus}</span>
         </div>
 
